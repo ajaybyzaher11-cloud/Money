@@ -29,6 +29,8 @@ class AppContainer private constructor(private val context: Context) {
 
     val journalRepository: JournalRepository by lazy { JournalRepository(database.moneyDao()) }
 
+    val appUpdater: AppUpdater by lazy { AppUpdater(context, okHttpClient) }
+
     val marketRepository: MarketRepository by lazy {
         MarketRepository(
             dao = database.moneyDao(),

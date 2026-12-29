@@ -157,9 +157,26 @@ fun ChartScreen(
                 pair = pair,
                 activePairs = activePairs,
                 selectedTf = uiState.selectedChartTf,
+                isArabic = strings.isArabic,
                 onSelectPair = onSelectPair,
                 onSelectTf = onSelectChartTf
             )
+        }
+
+        // Honest note regarding seconds timeframe limitation on free Forex feeds
+        if (!pair.isCrypto) {
+            item {
+                Text(
+                    text = if (strings.isArabic) {
+                        "إطار الثواني متاح حالياً للعملات الرقمية فقط؛ بيانات العملات التقليدية تبدأ من دقيقة واحدة."
+                    } else {
+                        "1s candles are available for crypto only; free Forex feeds start at M1."
+                    },
+                    color = TerminalTextMuted.copy(alpha = 0.85f),
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+            }
         }
 
         // Plan Type Chips + Higher TF badge
@@ -242,6 +259,18 @@ fun ChartScreen(
                     timeframe = uiState.selectedChartTf,
                     emptyText = strings.chartEmpty,
                     zoomHint = strings.zoomHint
+                )
+            }
+        }
+
+        // Live Technical Indicators Strip synced with active chart candles
+        if (snapshot != null) {
+            item {
+                LiveIndicatorsStrip(
+                    snapshot = snapshot,
+                    pairCode = pair.code,
+                    isArabic = strings.isArabic,
+                    isLive = uiState.isLiveAutoSyncActive
                 )
             }
         }
@@ -342,88 +371,113 @@ private fun PairAndTimeframeBar(
     pair: MarketPair,
     activePairs: List<MarketPair>,
     selectedTf: Timeframe,
+    isArabic: Boolean,
     onSelectPair: (String) -> Unit,
     onSelectTf: (Timeframe) -> Unit
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
-    val chartTfs = listOf(Timeframe.M15, Timeframe.H1, Timeframe.H4, Timeframe.D1)
+    val chartTfs = remember(pair.isCrypto) {
+        if (pair.isCrypto) {
+            listOf(Timeframe.S1, Timeframe.M1, Timeframe.M5, Timeframe.M15, Timeframe.M30, Timeframe.H1, Timeframe.H4, Timeframe.D1)
+        } else {
+            listOf(Timeframe.M1, Timeframe.M5, Timeframe.M15, Timeframe.M30, Timeframe.H1, Timeframe.H4, Timeframe.D1)
+        }
+    }
 
-    Row(
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Pair Dropdown
-        Box {
-            Surface(
-                color = TerminalSurface2,
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, TerminalAccentGold.copy(alpha = 0.55f)),
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .clickable { menuExpanded = true }
-                    .testTag("pair_picker")
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            // Pair Dropdown
+            Box {
+                Surface(
+                    color = TerminalSurface2,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, TerminalAccentGold.copy(alpha = 0.55f)),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clickable { menuExpanded = true }
+                        .testTag("pair_picker")
                 ) {
-                    LtrMonoText(
-                        text = pair.symbol,
-                        color = TerminalAccentGold,
-                        fontSizeSp = 14f,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Icon(
-                        imageVector = Icons.Outlined.ArrowDropDown,
-                        contentDescription = "Select pair",
-                        tint = TerminalAccentGold,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        LtrMonoText(
+                            text = pair.symbol,
+                            color = TerminalAccentGold,
+                            fontSizeSp = 14f,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Icon(
+                            imageVector = Icons.Outlined.ArrowDropDown,
+                            contentDescription = "Select pair",
+                            tint = TerminalAccentGold,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                    containerColor = TerminalSurface2
+                ) {
+                    activePairs.forEach { option ->
+                        DropdownMenuItem(
+                            text = {
+                                LtrMonoText(
+                                    text = option.symbol,
+                                    color = if (option.code == pair.code) TerminalAccentGold else TerminalText,
+                                    fontSizeSp = 13f,
+                                    fontWeight = if (option.code == pair.code) FontWeight.Bold else FontWeight.Normal
+                                )
+                            },
+                            onClick = {
+                                onSelectPair(option.code)
+                                menuExpanded = false
+                            }
+                        )
+                    }
                 }
             }
-            DropdownMenu(
-                expanded = menuExpanded,
-                onDismissRequest = { menuExpanded = false },
-                containerColor = TerminalSurface2
-            ) {
-                activePairs.forEach { option ->
-                    DropdownMenuItem(
-                        text = {
-                            LtrMonoText(
-                                text = option.symbol,
-                                color = if (option.code == pair.code) TerminalAccentGold else TerminalText,
-                                fontSizeSp = 13f,
-                                fontWeight = if (option.code == pair.code) FontWeight.Bold else FontWeight.Normal
-                            )
-                        },
-                        onClick = {
-                            onSelectPair(option.code)
-                            menuExpanded = false
-                        }
-                    )
-                }
-            }
+
+            // Category / count indicator
+            Text(
+                text = if (isArabic) "${activePairs.size} زوج مفعّل" else "${activePairs.size} active",
+                color = TerminalTextMuted,
+                style = MaterialTheme.typography.labelSmall
+            )
         }
 
-        // Timeframe Chips (always LTR codes)
+        // Horizontally scrollable Timeframe Chips (always LTR codes)
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
                 chartTfs.forEach { tf ->
                     val selected = tf == selectedTf
+                    val label = if (isArabic && tf == Timeframe.S1) "1ث" else tf.code
                     Box(
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .clip(RoundedCornerShape(10.dp))
-                            .background(if (selected) TerminalSurface2 else TerminalSurface)
+                            .background(if (selected) GoldContainer else TerminalSurface)
                             .clickable { onSelectTf(tf) }
                             .testTag("tf_chip_${tf.code}")
-                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                            .padding(horizontal = 11.dp, vertical = 7.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         LtrMonoText(
-                            text = tf.code,
+                            text = label,
                             color = if (selected) TerminalAccentGold else TerminalTextMuted,
                             fontSizeSp = 12f,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
@@ -431,6 +485,128 @@ private fun PairAndTimeframeBar(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun LiveIndicatorsStrip(
+    snapshot: IndicatorSnapshot,
+    pairCode: String,
+    isArabic: Boolean,
+    isLive: Boolean
+) {
+    val ema20 = snapshot.ema20.lastOrNull()
+    val ema50 = snapshot.ema50.lastOrNull()
+    val rsi14 = snapshot.rsi14.lastOrNull()
+    val macdHist = snapshot.macdHist.lastOrNull()
+    val adx14 = snapshot.adx14.lastOrNull()
+    val bbMid = snapshot.bbMid.lastOrNull()
+
+    Surface(
+        color = TerminalSurface,
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, TerminalBorder),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (isArabic) "المؤشرات الفنية المباشرة" else "Live Indicators",
+                    color = TerminalText,
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+                )
+                Text(
+                    text = if (isArabic) {
+                        if (isLive) "● متزامن تلقائياً" else "محسوب محلياً"
+                    } else {
+                        if (isLive) "● Auto-sync" else "Cached"
+                    },
+                    color = if (isLive) TerminalUpBuy else TerminalTextMuted,
+                    style = MaterialTheme.typography.labelSmall
+                )
+            }
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    IndicatorChip(
+                        label = "EMA20",
+                        value = ema20?.let { PriceFormatter.formatPrice(it, pairCode) } ?: "—",
+                        valueColor = TerminalAccentGold
+                    )
+                    IndicatorChip(
+                        label = "EMA50",
+                        value = ema50?.let { PriceFormatter.formatPrice(it, pairCode) } ?: "—",
+                        valueColor = TerminalInfoViolet
+                    )
+                    val rsiColor = when {
+                        rsi14 == null -> TerminalTextMuted
+                        rsi14 >= 70.0 -> TerminalDownSell
+                        rsi14 <= 30.0 -> TerminalUpBuy
+                        else -> TerminalText
+                    }
+                    IndicatorChip(
+                        label = "RSI14",
+                        value = rsi14?.let { PriceFormatter.formatDecimal(it, 1) } ?: "—",
+                        valueColor = rsiColor
+                    )
+                    val macdColor = when {
+                        macdHist == null -> TerminalTextMuted
+                        macdHist >= 0.0 -> TerminalUpBuy
+                        else -> TerminalDownSell
+                    }
+                    IndicatorChip(
+                        label = "MACD",
+                        value = macdHist?.let { PriceFormatter.formatDecimal(it, 5) } ?: "—",
+                        valueColor = macdColor
+                    )
+                    val adxColor = if (adx14 != null && adx14 >= 25.0) TerminalUpBuy else TerminalTextMuted
+                    IndicatorChip(
+                        label = "ADX14",
+                        value = adx14?.let { PriceFormatter.formatDecimal(it, 1) } ?: "—",
+                        valueColor = adxColor
+                    )
+                    IndicatorChip(
+                        label = "BB Mid",
+                        value = bbMid?.let { PriceFormatter.formatPrice(it, pairCode) } ?: "—",
+                        valueColor = TerminalText
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun IndicatorChip(
+    label: String,
+    value: String,
+    valueColor: Color
+) {
+    Surface(
+        color = TerminalSurface2,
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, TerminalBorder)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(1.dp)
+        ) {
+            LtrMonoText(text = label, color = TerminalTextMuted, fontSizeSp = 10f)
+            LtrMonoText(text = value, color = valueColor, fontSizeSp = 12f, fontWeight = FontWeight.Bold)
         }
     }
 }

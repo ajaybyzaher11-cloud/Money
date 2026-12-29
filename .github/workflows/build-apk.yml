@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -52,12 +52,29 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build Debug APK
-        run: ./gradlew :app:assembleDebug --no-daemon
+      - name: Build Debug APK with version tag
+        run: |
+          APP_VER="1.0.${{ github.run_number }}"
+          ./gradlew :app:assembleDebug \
+            -PappVersionCode=${{ github.run_number }} \
+            -PappVersionName="$APP_VER" \
+            --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/Money-latest.apk
 
       - name: Upload Money APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: Money-APK
-          path: app/build/outputs/apk/debug/*.apk
+          path: app/build/outputs/apk/debug/Money-latest.apk
           retention-days: 30
+
+      - name: Publish GitHub Release for in-app updates
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Money v1.0.${{ github.run_number }}
+          body: "تحديث تلقائي لتطبيق Money — البناء رقم ${{ github.run_number }}"
+          make_latest: "true"
+          files: app/build/outputs/apk/debug/Money-latest.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

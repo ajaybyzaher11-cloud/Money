@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.example.core.AppConfig
 import com.example.core.AppContainer
 import com.example.core.TimeUtils
+import com.example.core.UpdateCheckResult
+import com.example.core.UpdateInfo
 import com.example.data.model.AppLanguage
 import com.example.data.model.Candle
 import com.example.data.model.CardDensity
@@ -83,7 +85,13 @@ data class MoneyUiState(
     val hasProviderErrors: Boolean = false,
     val cairoNowSec: Long = TimeUtils.nowUtcSec(),
     val lastSyncedUtcSec: Long = 0L,
-    val prefillStopDistanceForCalc: Double? = null
+    val prefillStopDistanceForCalc: Double? = null,
+    val isCheckingUpdate: Boolean = false,
+    val isDownloadingUpdate: Boolean = false,
+    val downloadProgress: Int = 0,
+    val updateInfo: UpdateInfo? = null,
+    val updateError: String? = null,
+    val isLiveAutoSyncActive: Boolean = false
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -169,6 +177,25 @@ class MoneyViewModel(
             list.map { s -> s.copy(isNotValidated = s.expiry.id in invalid) }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val tradeQueue: StateFlow<List<TradePlan>> = combine(plansWithValidation, config) { list, cfg ->
+        val latestPerPairType = list
+            .groupBy { it.pairCode to it.planType }
+            .values
+            .mapNotNull { group -> group.maxByOrNull { it.candleTimeUtcSec } }
+
+        latestPerPairType
+            .filter { p ->
+                p.tier != com.example.data.model.SetupTier.NO_SETUP &&
+                    p.id !in cfg.dismissedPlanIds &&
+                    (!cfg.ultraStrictFilter || AnalysisEngine.passesUltraStrictFilter(p))
+            }
+            .sortedWith(
+                compareBy<TradePlan> { it.isNotValidated }
+                    .thenBy { if (it.tier == com.example.data.model.SetupTier.SETUP) 0 else 1 }
+                    .thenByDescending { it.score }
+            )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     init {
         viewModelScope.launch {
             marketRepo.lastSuccessfulSync.collect { ts ->
@@ -184,6 +211,34 @@ class MoneyViewModel(
                 delay(20_000L)
             }
         }
+        // Continuous automatic live chart refresh while online and enabled
+        viewModelScope.launch {
+            delay(4_000L)
+            while (true) {
+                val cfg = config.value
+                val state = _uiState.value
+                val pair = PairCatalog.byCode(state.selectedPairCode)
+                val tf = state.selectedChartTf
+                val cadenceMs = if (tf == Timeframe.S1 && pair.isCrypto) 5_000L else 15_000L
+                val canAutoSync = cfg.autoRefreshEnabled && container.isOnline() &&
+                    !(tf.cryptoOnly && !pair.isCrypto)
+                if (canAutoSync && !state.isRefreshing) {
+                    try {
+                        val ok = marketRepo.syncSinglePairTimeframe(pair, tf)
+                        _uiState.value = _uiState.value.copy(
+                            isLiveAutoSyncActive = ok,
+                            isOffline = false,
+                            cairoNowSec = TimeUtils.nowUtcSec()
+                        )
+                    } catch (_: Exception) {
+                        _uiState.value = _uiState.value.copy(isLiveAutoSyncActive = false)
+                    }
+                } else if (!cfg.autoRefreshEnabled || !container.isOnline()) {
+                    _uiState.value = _uiState.value.copy(isLiveAutoSyncActive = false)
+                }
+                delay(cadenceMs)
+            }
+        }
         // Automatic initial fetch of live keyless market data
         refreshAll()
     }
@@ -193,7 +248,14 @@ class MoneyViewModel(
     }
 
     fun selectPair(pairCode: String) {
-        _uiState.value = _uiState.value.copy(selectedPairCode = pairCode)
+        val pair = PairCatalog.byCode(pairCode)
+        val currentTf = _uiState.value.selectedChartTf
+        val safeTf = if (currentTf.cryptoOnly && !pair.isCrypto) Timeframe.M1 else currentTf
+        _uiState.value = _uiState.value.copy(
+            selectedPairCode = pairCode,
+            selectedChartTf = safeTf
+        )
+        fetchActiveChartNow(pair, safeTf)
     }
 
     fun selectPlanType(type: PlanType) {
@@ -204,7 +266,27 @@ class MoneyViewModel(
     }
 
     fun selectChartTimeframe(tf: Timeframe) {
-        _uiState.value = _uiState.value.copy(selectedChartTf = tf)
+        val pair = PairCatalog.byCode(_uiState.value.selectedPairCode)
+        val safeTf = if (tf.cryptoOnly && !pair.isCrypto) Timeframe.M1 else tf
+        _uiState.value = _uiState.value.copy(selectedChartTf = safeTf)
+        fetchActiveChartNow(pair, safeTf)
+    }
+
+    private fun fetchActiveChartNow(pair: com.example.data.model.MarketPair, tf: Timeframe) {
+        viewModelScope.launch {
+            if (!container.isOnline()) return@launch
+            try {
+                val ok = marketRepo.syncSinglePairTimeframe(pair, tf)
+                if (ok) {
+                    _uiState.value = _uiState.value.copy(
+                        isLiveAutoSyncActive = config.value.autoRefreshEnabled,
+                        cairoNowSec = TimeUtils.nowUtcSec()
+                    )
+                }
+            } catch (_: Exception) {
+                // Keep cached chart data safely
+            }
+        }
     }
 
     fun openPlanOnChart(plan: TradePlan) {
@@ -260,6 +342,116 @@ class MoneyViewModel(
             cfg.copy(enableCryptoViaBinance = enabled, enabledPairs = nextPairs)
         }
         if (enabled) refreshAll()
+    }
+
+    fun toggleAutoRefresh(enabled: Boolean) {
+        configRepo.update { it.copy(autoRefreshEnabled = enabled) }
+        if (!enabled) {
+            _uiState.value = _uiState.value.copy(isLiveAutoSyncActive = false)
+        }
+    }
+
+    fun toggleUltraStrict(enabled: Boolean) {
+        configRepo.update { it.copy(ultraStrictFilter = enabled) }
+    }
+
+    fun enableAllPairs() {
+        configRepo.update { cfg ->
+            cfg.copy(
+                enableCryptoViaBinance = true,
+                enabledPairs = PairCatalog.ALL.map { it.code }
+            )
+        }
+        refreshAll()
+    }
+
+    fun markQueueTradeTaken(plan: TradePlan, message: String) {
+        logTradeFromForexPlan(plan, message)
+        configRepo.update { cfg ->
+            cfg.copy(dismissedPlanIds = cfg.dismissedPlanIds + plan.id)
+        }
+    }
+
+    fun skipQueueTrade(planId: String) {
+        configRepo.update { cfg ->
+            cfg.copy(dismissedPlanIds = cfg.dismissedPlanIds + planId)
+        }
+    }
+
+    fun resetDismissedQueue() {
+        configRepo.update { cfg ->
+            cfg.copy(dismissedPlanIds = emptySet())
+        }
+    }
+
+    fun checkForAppUpdate(
+        noUpdateMsg: String,
+        errorPrefix: String
+    ) {
+        if (_uiState.value.isCheckingUpdate) return
+        val cfg = config.value
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isCheckingUpdate = true, updateError = null)
+            when (val res = container.appUpdater.checkForUpdate(cfg.githubRepo, cfg.githubToken)) {
+                is UpdateCheckResult.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        isCheckingUpdate = false,
+                        updateInfo = res.info,
+                        updateError = null
+                    )
+                    if (!res.info.isUpdateAvailable) {
+                        _snackbarEvents.emit(noUpdateMsg)
+                    }
+                }
+                is UpdateCheckResult.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isCheckingUpdate = false,
+                        updateInfo = null,
+                        updateError = "$errorPrefix: ${res.message}"
+                    )
+                }
+            }
+        }
+    }
+
+    fun downloadAndInstallUpdate(failedMsg: String) {
+        val info = _uiState.value.updateInfo ?: return
+        val url = info.downloadUrl
+        if (url.isNullOrBlank()) {
+            openReleasePage()
+            return
+        }
+        if (_uiState.value.isDownloadingUpdate) return
+        val cfg = config.value
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(
+                isDownloadingUpdate = true,
+                downloadProgress = 0,
+                updateError = null
+            )
+            val result = container.appUpdater.downloadAndInstallApk(
+                downloadUrl = url,
+                token = cfg.githubToken,
+                onProgress = { pct ->
+                    _uiState.value = _uiState.value.copy(downloadProgress = pct)
+                }
+            )
+            result.onSuccess {
+                _uiState.value = _uiState.value.copy(isDownloadingUpdate = false, downloadProgress = 100)
+            }.onFailure { err ->
+                _uiState.value = _uiState.value.copy(
+                    isDownloadingUpdate = false,
+                    updateError = "$failedMsg: ${err.message ?: ""}"
+                )
+            }
+        }
+    }
+
+    fun openReleasePage() {
+        val cfg = config.value
+        val fallback = "https://github.com/${cfg.githubRepo.trim().trim('/')}/releases"
+        val url = _uiState.value.updateInfo?.releasePageUrl ?: fallback
+        runCatching { container.appUpdater.openUrlInBrowser(url) }
     }
 
     fun refreshAll() {

@@ -27,6 +27,22 @@ import kotlin.math.roundToInt
  */
 object AnalysisEngine {
 
+    /**
+     * Ultra-strict confluence filter: demands score >= 80, all 5 components positive,
+     * ADX >= 25, strict higher-TF alignment, and valid rejection/breakout candle pattern.
+     */
+    fun passesUltraStrictFilter(plan: TradePlan): Boolean {
+        val htfMatches = (plan.direction == Direction.BUY && plan.higherTfTrend == TrendBias.BULLISH) ||
+            (plan.direction == Direction.SELL && plan.higherTfTrend == TrendBias.BEARISH)
+        return plan.tier == SetupTier.SETUP &&
+            !plan.isNotValidated &&
+            plan.score >= 80 &&
+            plan.adxValue >= 25.0 &&
+            htfMatches &&
+            plan.breakdown.positiveComponentsCount == 5 &&
+            plan.rr1 >= 1.5
+    }
+
     fun computeHigherTfTrend(higherTfCandles: List<Candle>, asOfUtcSec: Long): TrendBias {
         val visible = higherTfCandles.filter { it.timeUtcSec <= asOfUtcSec }
         if (visible.size < 52) {

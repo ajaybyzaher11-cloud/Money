@@ -5,10 +5,14 @@ enum class Timeframe(
     val intervalSeconds: Long,
     val yahooInterval: String,
     val yahooRange: String,
-    val binanceInterval: String
+    val binanceInterval: String,
+    val cryptoOnly: Boolean = false
 ) {
+    S1("S1", 1L, "1m", "1d", "1s", cryptoOnly = true), // Live 1s klines via Binance public API (crypto only)
+    M1("M1", 60L, "1m", "5d", "1m"),
     M5("M5", 300L, "5m", "30d", "5m"),
     M15("M15", 900L, "15m", "60d", "15m"),
+    M30("M30", 1800L, "30m", "60d", "30m"),
     H1("H1", 3600L, "60m", "1y", "1h"),
     H4("H4", 14400L, "60m", "1y", "4h"), // Resampled from H1 for Yahoo
     D1("D1", 86400L, "1d", "2y", "1d"),
@@ -114,69 +118,54 @@ data class MarketPair(
     val decimals: Int,         // e.g. 5, 3 for JPY, 2 for Gold/Crypto
     val defaultSpreadPrice: Double, // Assumed spread in price units
     val isAsiaActive: Boolean = false,
-    val isCrypto: Boolean = false
+    val isCrypto: Boolean = false,
+    val category: String = "forex" // forex, metals, indices, crypto
 )
 
 object PairCatalog {
     val DEFAULT_FOREX = listOf(
-        MarketPair(
-            symbol = "EUR/USD", code = "EURUSD",
-            yahooTicker = "EURUSD=X", stooqSymbol = "eurusd",
-            pipSize = 0.0001, decimals = 5, defaultSpreadPrice = 0.00015
-        ),
-        MarketPair(
-            symbol = "GBP/USD", code = "GBPUSD",
-            yahooTicker = "GBPUSD=X", stooqSymbol = "gbpusd",
-            pipSize = 0.0001, decimals = 5, defaultSpreadPrice = 0.00020
-        ),
-        MarketPair(
-            symbol = "USD/JPY", code = "USDJPY",
-            yahooTicker = "USDJPY=X", stooqSymbol = "usdjpy",
-            pipSize = 0.01, decimals = 3, defaultSpreadPrice = 0.018,
-            isAsiaActive = true
-        ),
-        MarketPair(
-            symbol = "AUD/USD", code = "AUDUSD",
-            yahooTicker = "AUDUSD=X", stooqSymbol = "audusd",
-            pipSize = 0.0001, decimals = 5, defaultSpreadPrice = 0.00018,
-            isAsiaActive = true
-        ),
-        MarketPair(
-            symbol = "USD/CAD", code = "USDCAD",
-            yahooTicker = "USDCAD=X", stooqSymbol = "usdcad",
-            pipSize = 0.0001, decimals = 5, defaultSpreadPrice = 0.00022
-        ),
-        MarketPair(
-            symbol = "USD/CHF", code = "USDCHF",
-            yahooTicker = "USDCHF=X", stooqSymbol = "usdchf",
-            pipSize = 0.0001, decimals = 5, defaultSpreadPrice = 0.00020
-        ),
-        MarketPair(
-            symbol = "XAU/USD", code = "XAUUSD",
-            yahooTicker = "XAUUSD=X", yahooFallbackTicker = "GC=F",
-            stooqSymbol = "xauusd",
-            pipSize = 0.1, decimals = 2, defaultSpreadPrice = 0.35
-        )
+        MarketPair("EUR/USD", "EURUSD", "EURUSD=X", stooqSymbol = "eurusd", pipSize = 0.0001, decimals = 5, defaultSpreadPrice = 0.00015),
+        MarketPair("GBP/USD", "GBPUSD", "GBPUSD=X", stooqSymbol = "gbpusd", pipSize = 0.0001, decimals = 5, defaultSpreadPrice = 0.00020),
+        MarketPair("USD/JPY", "USDJPY", "USDJPY=X", stooqSymbol = "usdjpy", pipSize = 0.01, decimals = 3, defaultSpreadPrice = 0.018, isAsiaActive = true),
+        MarketPair("AUD/USD", "AUDUSD", "AUDUSD=X", stooqSymbol = "audusd", pipSize = 0.0001, decimals = 5, defaultSpreadPrice = 0.00018, isAsiaActive = true),
+        MarketPair("USD/CAD", "USDCAD", "USDCAD=X", stooqSymbol = "usdcad", pipSize = 0.0001, decimals = 5, defaultSpreadPrice = 0.00022),
+        MarketPair("USD/CHF", "USDCHF", "USDCHF=X", stooqSymbol = "usdchf", pipSize = 0.0001, decimals = 5, defaultSpreadPrice = 0.00020),
+        MarketPair("XAU/USD", "XAUUSD", "XAUUSD=X", yahooFallbackTicker = "GC=F", stooqSymbol = "xauusd", pipSize = 0.1, decimals = 2, defaultSpreadPrice = 0.35, category = "metals")
+    )
+
+    val CROSS_FOREX_AND_METALS = listOf(
+        MarketPair("NZD/USD", "NZDUSD", "NZDUSD=X", stooqSymbol = "nzdusd", pipSize = 0.0001, decimals = 5, defaultSpreadPrice = 0.00022, isAsiaActive = true),
+        MarketPair("EUR/GBP", "EURGBP", "EURGBP=X", stooqSymbol = "eurgbp", pipSize = 0.0001, decimals = 5, defaultSpreadPrice = 0.00020),
+        MarketPair("EUR/JPY", "EURJPY", "EURJPY=X", stooqSymbol = "eurjpy", pipSize = 0.01, decimals = 3, defaultSpreadPrice = 0.024, isAsiaActive = true),
+        MarketPair("GBP/JPY", "GBPJPY", "GBPJPY=X", stooqSymbol = "gbpjpy", pipSize = 0.01, decimals = 3, defaultSpreadPrice = 0.032, isAsiaActive = true),
+        MarketPair("EUR/AUD", "EURAUD", "EURAUD=X", stooqSymbol = "euraud", pipSize = 0.0001, decimals = 5, defaultSpreadPrice = 0.00030, isAsiaActive = true),
+        MarketPair("EUR/CAD", "EURCAD", "EURCAD=X", stooqSymbol = "eurcad", pipSize = 0.0001, decimals = 5, defaultSpreadPrice = 0.00030),
+        MarketPair("EUR/CHF", "EURCHF", "EURCHF=X", stooqSymbol = "eurchf", pipSize = 0.0001, decimals = 5, defaultSpreadPrice = 0.00024),
+        MarketPair("GBP/AUD", "GBPAUD", "GBPAUD=X", stooqSymbol = "gbpaud", pipSize = 0.0001, decimals = 5, defaultSpreadPrice = 0.00035, isAsiaActive = true),
+        MarketPair("GBP/CAD", "GBPCAD", "GBPCAD=X", stooqSymbol = "gbpcad", pipSize = 0.0001, decimals = 5, defaultSpreadPrice = 0.00035),
+        MarketPair("GBP/CHF", "GBPCHF", "GBPCHF=X", stooqSymbol = "gbpchf", pipSize = 0.0001, decimals = 5, defaultSpreadPrice = 0.00032),
+        MarketPair("AUD/JPY", "AUDJPY", "AUDJPY=X", stooqSymbol = "audjpy", pipSize = 0.01, decimals = 3, defaultSpreadPrice = 0.025, isAsiaActive = true),
+        MarketPair("CAD/JPY", "CADJPY", "CADJPY=X", stooqSymbol = "cadjpy", pipSize = 0.01, decimals = 3, defaultSpreadPrice = 0.026, isAsiaActive = true),
+        MarketPair("CHF/JPY", "CHFJPY", "CHFJPY=X", stooqSymbol = "chfjpy", pipSize = 0.01, decimals = 3, defaultSpreadPrice = 0.028, isAsiaActive = true),
+        MarketPair("NZD/JPY", "NZDJPY", "NZDJPY=X", stooqSymbol = "nzdjpy", pipSize = 0.01, decimals = 3, defaultSpreadPrice = 0.028, isAsiaActive = true),
+        MarketPair("AUD/CAD", "AUDCAD", "AUDCAD=X", stooqSymbol = "audcad", pipSize = 0.0001, decimals = 5, defaultSpreadPrice = 0.00028, isAsiaActive = true),
+        MarketPair("AUD/NZD", "AUDNZD", "AUDNZD=X", stooqSymbol = "audnzd", pipSize = 0.0001, decimals = 5, defaultSpreadPrice = 0.00030, isAsiaActive = true),
+        MarketPair("XAG/USD", "XAGUSD", "XAGUSD=X", yahooFallbackTicker = "SI=F", stooqSymbol = "xagusd", pipSize = 0.01, decimals = 3, defaultSpreadPrice = 0.03, category = "metals"),
+        MarketPair("OIL/WTI", "USOIL", "CL=F", stooqSymbol = "cl.f", pipSize = 0.01, decimals = 2, defaultSpreadPrice = 0.04, category = "metals"),
+        MarketPair("NATGAS", "NATGAS", "NG=F", stooqSymbol = "ng.f", pipSize = 0.001, decimals = 3, defaultSpreadPrice = 0.005, category = "metals"),
+        MarketPair("NAS100", "NAS100", "^NDX", stooqSymbol = "^ndx", pipSize = 1.0, decimals = 2, defaultSpreadPrice = 2.0, category = "indices"),
+        MarketPair("SP500", "SP500", "^GSPC", stooqSymbol = "^spx", pipSize = 0.1, decimals = 2, defaultSpreadPrice = 0.5, category = "indices")
     )
 
     val OPTIONAL_CRYPTO = listOf(
-        MarketPair(
-            symbol = "BTC/USDT", code = "BTCUSDT",
-            yahooTicker = "BTC-USD", stooqSymbol = "btcusd",
-            binanceSymbol = "BTCUSDT",
-            pipSize = 1.0, decimals = 2, defaultSpreadPrice = 8.0,
-            isAsiaActive = true, isCrypto = true
-        ),
-        MarketPair(
-            symbol = "ETH/USDT", code = "ETHUSDT",
-            yahooTicker = "ETH-USD", stooqSymbol = "ethusd",
-            binanceSymbol = "ETHUSDT",
-            pipSize = 0.1, decimals = 2, defaultSpreadPrice = 0.8,
-            isAsiaActive = true, isCrypto = true
-        )
+        MarketPair("BTC/USDT", "BTCUSDT", "BTC-USD", stooqSymbol = "btcusd", binanceSymbol = "BTCUSDT", pipSize = 1.0, decimals = 2, defaultSpreadPrice = 8.0, isAsiaActive = true, isCrypto = true, category = "crypto"),
+        MarketPair("ETH/USDT", "ETHUSDT", "ETH-USD", stooqSymbol = "ethusd", binanceSymbol = "ETHUSDT", pipSize = 0.1, decimals = 2, defaultSpreadPrice = 0.8, isAsiaActive = true, isCrypto = true, category = "crypto"),
+        MarketPair("SOL/USDT", "SOLUSDT", "SOL-USD", stooqSymbol = "solusd", binanceSymbol = "SOLUSDT", pipSize = 0.01, decimals = 2, defaultSpreadPrice = 0.08, isAsiaActive = true, isCrypto = true, category = "crypto"),
+        MarketPair("XRP/USDT", "XRPUSDT", "XRP-USD", stooqSymbol = "xrpusd", binanceSymbol = "XRPUSDT", pipSize = 0.0001, decimals = 4, defaultSpreadPrice = 0.0008, isAsiaActive = true, isCrypto = true, category = "crypto"),
+        MarketPair("BNB/USDT", "BNBUSDT", "BNB-USD", stooqSymbol = "bnbusd", binanceSymbol = "BNBUSDT", pipSize = 0.1, decimals = 2, defaultSpreadPrice = 0.4, isAsiaActive = true, isCrypto = true, category = "crypto")
     )
 
-    val ALL = DEFAULT_FOREX + OPTIONAL_CRYPTO
+    val ALL = DEFAULT_FOREX + CROSS_FOREX_AND_METALS + OPTIONAL_CRYPTO
 
     fun byCode(code: String): MarketPair = ALL.firstOrNull { it.code == code } ?: DEFAULT_FOREX.first()
 }

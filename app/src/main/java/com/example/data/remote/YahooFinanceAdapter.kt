@@ -22,8 +22,9 @@ class YahooFinanceAdapter(
     override val name: String = "Yahoo Finance"
 
     override fun supports(pair: MarketPair, timeframe: Timeframe): Boolean {
+        if (timeframe.cryptoOnly) return false
         // H4 and W1 are resampled by MarketRepository from H1 and D1
-        return timeframe in setOf(Timeframe.M5, Timeframe.M15, Timeframe.H1, Timeframe.D1)
+        return timeframe in setOf(Timeframe.M1, Timeframe.M5, Timeframe.M15, Timeframe.M30, Timeframe.H1, Timeframe.D1)
     }
 
     override suspend fun getCandles(

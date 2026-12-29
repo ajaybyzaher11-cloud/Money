@@ -90,6 +90,7 @@ private fun MoneyAppRoot(viewModel: MoneyViewModel) {
     val snapshot by viewModel.chartSnapshot.collectAsStateWithLifecycle()
     val higherTfTrend by viewModel.higherTfTrendForChart.collectAsStateWithLifecycle()
     val plans by viewModel.plansWithValidation.collectAsStateWithLifecycle()
+    val tradeQueue by viewModel.tradeQueue.collectAsStateWithLifecycle()
     val fixedSignals by viewModel.fixedSignalsWithValidation.collectAsStateWithLifecycle()
     val healthList by viewModel.healthList.collectAsStateWithLifecycle()
     val journalEntries by viewModel.journalEntries.collectAsStateWithLifecycle()
@@ -169,6 +170,9 @@ private fun MoneyAppRoot(viewModel: MoneyViewModel) {
                         strings = strings,
                         cairoNowSec = uiState.cairoNowSec,
                         isRefreshing = uiState.isRefreshing,
+                        isLiveAutoSync = config.autoRefreshEnabled && uiState.isLiveAutoSyncActive,
+                        hasUpdateAvailable = uiState.updateInfo?.isUpdateAvailable == true,
+                        onUpdateClick = { viewModel.selectTab(AppTab.TOOLS) },
                         onToggleLanguage = viewModel::toggleLanguage,
                         onRefresh = viewModel::refreshAll,
                         modifier = Modifier.statusBarsPadding()
@@ -251,8 +255,13 @@ private fun MoneyAppRoot(viewModel: MoneyViewModel) {
                             config = config,
                             strings = strings,
                             plans = plans,
+                            tradeQueue = tradeQueue,
                             fixedSignals = fixedSignals,
                             onOpenPlan = viewModel::openPlanOnChart,
+                            onMarkQueueTaken = { plan -> viewModel.markQueueTradeTaken(plan, strings.loggedFromPlan) },
+                            onSkipQueueTrade = viewModel::skipQueueTrade,
+                            onResetQueue = viewModel::resetDismissedQueue,
+                            onToggleUltraStrict = viewModel::toggleUltraStrict,
                             onLogFixedSignal = { signal -> viewModel.logTradeFromFixedSignal(signal, strings.loggedFromPlan) },
                             onRetry = viewModel::refreshAll
                         )
@@ -284,7 +293,22 @@ private fun MoneyAppRoot(viewModel: MoneyViewModel) {
                             onToggleLanguage = viewModel::toggleLanguage,
                             onSetDensity = viewModel::setDensity,
                             onTogglePair = viewModel::togglePairEnabled,
-                            onToggleCrypto = viewModel::toggleCrypto
+                            onToggleCrypto = viewModel::toggleCrypto,
+                            onToggleAutoRefresh = viewModel::toggleAutoRefresh,
+                            onToggleUltraStrict = viewModel::toggleUltraStrict,
+                            onEnableAllPairs = viewModel::enableAllPairs,
+                            onCheckUpdate = {
+                                viewModel.checkForAppUpdate(
+                                    noUpdateMsg = if (isArabic) "أنت تستخدم أحدث إصدار حالياً" else "You are on the latest version",
+                                    errorPrefix = if (isArabic) "تعذر التحقق من التحديثات" else "Update check failed"
+                                )
+                            },
+                            onDownloadInstall = {
+                                viewModel.downloadAndInstallUpdate(
+                                    failedMsg = if (isArabic) "تعذر تحميل التحديث" else "Update download failed"
+                                )
+                            },
+                            onOpenReleasePage = viewModel::openReleasePage
                         )
                     }
                 }

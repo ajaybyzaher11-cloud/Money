@@ -88,11 +88,14 @@ fun ToolsScreen(
     onSetDensity: (CardDensity) -> Unit,
     onTogglePair: (String) -> Unit,
     onToggleCrypto: (Boolean) -> Unit,
+    onToggleAutoRefresh: (Boolean) -> Unit,
+    onToggleUltraStrict: (Boolean) -> Unit,
+    onEnableAllPairs: () -> Unit,
+    onCheckUpdate: () -> Unit,
+    onDownloadInstall: () -> Unit,
+    onOpenReleasePage: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var calcMode by remember { mutableStateOf(TradeMode.FOREX) }
-    var balanceInput by remember(config.accountBalance) { mutableStateOf(PriceFormatter.formatDecimal(config.accountBalance, 0)) }
-    var riskInput by remember(config.riskPercent) { mutableStateOf(PriceFormatter.formatDecimal(config.riskPercent, 1)) }
     var stopDistInput by remember(uiState.selectedPairCode, uiState.prefillStopDistanceForCalc) {
         val defaultDist = uiState.prefillStopDistanceForCalc
             ?: (PairCatalog.byCode(uiState.selectedPairCode).pipSize * 20.0)
@@ -111,10 +114,8 @@ fun ToolsScreen(
         }
     }
 
-    val balanceVal = balanceInput.toDoubleOrNull()?.coerceAtLeast(1.0) ?: config.accountBalance
-    val riskPctVal = riskInput.toDoubleOrNull()?.coerceIn(0.1, 20.0) ?: config.riskPercent
     val stopDistVal = stopDistInput.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
-    val amountAtRisk = balanceVal * (riskPctVal / 100.0)
+    val amountAtRisk = config.accountBalance * (config.riskPercent / 100.0)
     val dailyLossLimitAmt = config.accountBalance * (config.dailyLossLimitPercent / 100.0)
     val dailyLossHit = journalStats.todayPnlAmount <= -dailyLossLimitAmt
     val activePair = PairCatalog.byCode(uiState.selectedPairCode)
@@ -153,7 +154,29 @@ fun ToolsScreen(
             }
         }
 
-        // Risk Calculator Card
+        // GitHub Release In-App Updater Card
+        item {
+            AppUpdaterCard(
+                uiState = uiState,
+                config = config,
+                isArabic = strings.isArabic,
+                onUpdateConfig = onUpdateConfig,
+                onCheckUpdate = onCheckUpdate,
+                onDownloadInstall = onDownloadInstall,
+                onOpenReleasePage = onOpenReleasePage
+            )
+        }
+
+        // Trade Amount Profit/Loss & Safe Recovery Calculator Card
+        item {
+            SafeTradeRecoveryCalculatorCard(
+                config = config,
+                strings = strings,
+                onUpdateConfig = onUpdateConfig
+            )
+        }
+
+        // Compact Forex Stop Distance Reference Card
         item {
             Surface(
                 color = TerminalSurface,
@@ -163,168 +186,42 @@ fun ToolsScreen(
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                Icons.Outlined.Calculate,
-                                contentDescription = null,
-                                tint = TerminalAccentGold,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = strings.riskCalculator,
-                                color = TerminalText,
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            MiniTogglePill(
-                                label = strings.forexMode,
-                                selected = calcMode == TradeMode.FOREX,
-                                onClick = { calcMode = TradeMode.FOREX }
-                            )
-                            MiniTogglePill(
-                                label = strings.fixedTimeMode,
-                                selected = calcMode == TradeMode.FIXED_TIME,
-                                onClick = { calcMode = TradeMode.FIXED_TIME }
-                            )
-                        }
-                    }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = balanceInput,
-                            onValueChange = {
-                                balanceInput = it
-                                it.toDoubleOrNull()?.takeIf { v -> v >= 1.0 }?.let { v ->
-                                    onUpdateConfig { cfg -> cfg.copy(accountBalance = v) }
-                                }
-                            },
-                            label = { Text(strings.balanceLabel) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            singleLine = true,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("calc_balance_input")
+                        Text(
+                            text = if (strings.isArabic) "مرجع مسافة الوقف" else "Stop Distance Helper",
+                            color = TerminalText,
+                            style = MaterialTheme.typography.titleSmall
                         )
-                        OutlinedTextField(
-                            value = riskInput,
-                            onValueChange = {
-                                riskInput = it
-                                it.toDoubleOrNull()?.takeIf { v -> v in 0.1..20.0 }?.let { v ->
-                                    onUpdateConfig { cfg -> cfg.copy(riskPercent = v) }
-                                }
-                            },
-                            label = { Text(strings.riskPctLabel) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            singleLine = true,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("calc_risk_input")
+                        LtrMonoText(
+                            text = "${activePair.symbol} • ${PriceFormatter.formatPips(stopDistVal, activePair.code)} pips",
+                            color = TerminalAccentGold,
+                            fontSizeSp = 12f,
+                            fontWeight = FontWeight.Bold
                         )
                     }
-
-                    if (riskPctVal > 2.0) {
-                        TerminalBanner(
-                            icon = Icons.Outlined.WarningAmber,
-                            text = strings.highRiskWarn,
-                            accentColor = TerminalAccentGold,
-                            containerColor = GoldContainer
-                        )
-                    }
-
-                    if (calcMode == TradeMode.FOREX) {
-                        OutlinedTextField(
-                            value = stopDistInput,
-                            onValueChange = { stopDistInput = it },
-                            label = { Text("${strings.stopDistanceLabel} (${activePair.symbol})") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-
-                        Surface(
-                            color = TerminalSurface2,
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, TerminalAccentGold.copy(alpha = 0.35f)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(strings.amountAtRisk, color = TerminalTextMuted, style = MaterialTheme.typography.bodySmall)
-                                    LtrMonoText(
-                                        text = PriceFormatter.formatMoney(amountAtRisk),
-                                        color = TerminalAccentGold,
-                                        fontSizeSp = 15f,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(strings.stopPricePips, color = TerminalTextMuted, style = MaterialTheme.typography.bodySmall)
-                                    LtrMonoText(
-                                        text = "${PriceFormatter.formatPrice(stopDistVal, activePair.code)} (${PriceFormatter.formatPips(stopDistVal, activePair.code)} pips)",
-                                        color = TerminalText,
-                                        fontSizeSp = 12f
-                                    )
-                                }
-                                HorizontalDivider(color = TerminalBorder.copy(alpha = 0.6f))
-                                Text(
-                                    text = strings.genericSizeTitle,
-                                    color = TerminalText,
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
-                                )
-                                Text(
-                                    text = strings.genericSizeDesc,
-                                    color = TerminalTextMuted,
-                                    style = MaterialTheme.typography.labelSmall
-                                )
-                            }
-                        }
-                    } else {
-                        Surface(
-                            color = VioletContainer,
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, TerminalInfoViolet.copy(alpha = 0.45f)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text(
-                                    text = strings.fixedStakeSuggestion,
-                                    color = TerminalInfoViolet,
-                                    style = MaterialTheme.typography.titleSmall
-                                )
-                                Text(
-                                    text = strings.fixedStakeDesc(
-                                        PriceFormatter.formatMoney(balanceVal * 0.01),
-                                        PriceFormatter.formatMoney(balanceVal * 0.02)
-                                    ),
-                                    color = TerminalText,
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                            }
-                        }
-                    }
+                    OutlinedTextField(
+                        value = stopDistInput,
+                        onValueChange = { stopDistInput = it },
+                        label = { Text("${strings.stopDistanceLabel} (${activePair.symbol})") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text(
+                        text = if (strings.isArabic) {
+                            "قيمة المخاطرة حسب إعدادك الحالي: ${PriceFormatter.formatMoney(amountAtRisk)}"
+                        } else {
+                            "Current risk setting: ${PriceFormatter.formatMoney(amountAtRisk)}"
+                        },
+                        color = TerminalTextMuted,
+                        style = MaterialTheme.typography.labelSmall
+                    )
                 }
             }
         }
@@ -416,6 +313,62 @@ fun ToolsScreen(
 
                     HorizontalDivider(color = TerminalBorder.copy(alpha = 0.6f))
 
+                    // Auto-refresh live chart switch
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (strings.isArabic) "التحديث التلقائي المباشر للرسم البياني" else "Live auto-refresh charts",
+                                color = TerminalText,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Text(
+                                text = if (strings.isArabic) "يُحدّث تلقائياً أثناء الاتصال بالإنترنت" else "Polls continuously while online",
+                                color = TerminalTextMuted,
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
+                        Switch(
+                            checked = config.autoRefreshEnabled,
+                            onCheckedChange = onToggleAutoRefresh,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = TerminalBg,
+                                checkedTrackColor = TerminalAccentGold
+                            )
+                        )
+                    }
+
+                    // Ultra-strict confluence filter switch
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (strings.isArabic) "تصفية الصفقات الفائقة (توافق صارم)" else "Ultra-strict trade filter",
+                                color = TerminalText,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Text(
+                                text = if (strings.isArabic) "يعرض فقط الإشارات ذات الشروط الخمسة المكتملة" else "Score ≥80, ADX ≥25, all 5 components aligned",
+                                color = TerminalTextMuted,
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
+                        Switch(
+                            checked = config.ultraStrictFilter,
+                            onCheckedChange = onToggleUltraStrict,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = TerminalBg,
+                                checkedTrackColor = TerminalAccentGold
+                            )
+                        )
+                    }
+
                     // Crypto via Binance switch
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -433,36 +386,70 @@ fun ToolsScreen(
                         )
                     }
 
-                    // Active Pairs list
-                    Text(strings.activePairsLabel, color = TerminalTextMuted, style = MaterialTheme.typography.labelMedium)
-                    val catalogToShow = if (config.enableCryptoViaBinance) PairCatalog.ALL else PairCatalog.DEFAULT_FOREX
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        catalogToShow.forEach { p ->
-                            val checked = p.code in config.enabledPairs
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .minimumInteractiveComponentSize()
-                                    .clickable { onTogglePair(p.code) },
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Checkbox(
-                                        checked = checked,
-                                        onCheckedChange = { onTogglePair(p.code) },
-                                        colors = CheckboxDefaults.colors(
-                                            checkedColor = TerminalAccentGold,
-                                            checkmarkColor = TerminalBg
+                    HorizontalDivider(color = TerminalBorder.copy(alpha = 0.6f))
+
+                    // Active Pairs header + Enable All button
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "${strings.activePairsLabel} (${config.enabledPairs.size}/${PairCatalog.ALL.size})",
+                            color = TerminalTextMuted,
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                        MiniTogglePill(
+                            label = if (strings.isArabic) "تفعيل الكل" else "Enable all",
+                            selected = config.enabledPairs.size == PairCatalog.ALL.size,
+                            onClick = onEnableAllPairs
+                        )
+                    }
+
+                    val sections = buildList {
+                        add((if (strings.isArabic) "العملات الرئيسية" else "Major Forex") to PairCatalog.DEFAULT_FOREX.filter { it.category == "forex" })
+                        add((if (strings.isArabic) "التقاطعات" else "Crosses") to PairCatalog.CROSS_FOREX_AND_METALS.filter { it.category == "forex" })
+                        add((if (strings.isArabic) "المعادن والسلع والمؤشرات" else "Metals, Energy & Indices") to (PairCatalog.DEFAULT_FOREX + PairCatalog.CROSS_FOREX_AND_METALS).filter { it.category == "metals" || it.category == "indices" })
+                        if (config.enableCryptoViaBinance) {
+                            add((if (strings.isArabic) "العملات الرقمية (تدعم الثواني)" else "Crypto (1s supported)") to PairCatalog.OPTIONAL_CRYPTO)
+                        }
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        sections.forEach { (sectionTitle, pairsInSection) ->
+                            Text(
+                                text = sectionTitle,
+                                color = TerminalAccentGold,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
+                            )
+                            pairsInSection.forEach { p ->
+                                val checked = p.code in config.enabledPairs
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .minimumInteractiveComponentSize()
+                                        .clickable { onTogglePair(p.code) },
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Checkbox(
+                                            checked = checked,
+                                            onCheckedChange = { onTogglePair(p.code) },
+                                            colors = CheckboxDefaults.colors(
+                                                checkedColor = TerminalAccentGold,
+                                                checkmarkColor = TerminalBg
+                                            )
                                         )
+                                        LtrMonoText(p.symbol, TerminalText, 13f, FontWeight.Medium)
+                                    }
+                                    LtrMonoText(
+                                        text = "spr ${PriceFormatter.formatPrice(config.spreadFor(p.code), p.code)}",
+                                        color = TerminalTextMuted,
+                                        fontSizeSp = 11f
                                     )
-                                    LtrMonoText(p.symbol, TerminalText, 13f, FontWeight.Medium)
                                 }
-                                LtrMonoText(
-                                    text = "spr ${PriceFormatter.formatPrice(config.spreadFor(p.code), p.code)}",
-                                    color = TerminalTextMuted,
-                                    fontSizeSp = 11f
-                                )
                             }
                         }
                     }
@@ -572,10 +559,22 @@ fun ToolsScreen(
                         Text(strings.disclaimerAbout, color = TerminalText, style = MaterialTheme.typography.titleSmall)
                     }
                     Text(strings.fixedTimeRiskWarning, color = TerminalTextMuted, style = MaterialTheme.typography.bodySmall)
-                    Text(strings.personalUseWarning, color = TerminalTextMuted, style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        text = if (strings.isArabic) {
+                            "ربط الحساب: لا توفر منصة التداول واجهة برمجية رسمية عامة لربط الحسابات أو تنفيذ الصفقات آلياً من تطبيقات خارجية، لذلك يعمل هذا التطبيق كأداة تحليل ودعم قرار مستقلة وآمنة دون طلب أي كلمات مرور."
+                        } else {
+                            "Account linking: Olymptrade provides no official public API or OAuth for third-party Android apps. Money remains a safe standalone analysis tool and never asks for credentials."
+                        },
+                        color = TerminalTextMuted,
+                        style = MaterialTheme.typography.bodySmall
+                    )
                     Text(strings.demoFirstRule, color = TerminalAccentGold, style = MaterialTheme.typography.bodySmall)
                     HorizontalDivider(color = TerminalBorder.copy(alpha = 0.6f))
-                    Text(strings.appVersionLabel, color = TerminalTextMuted, style = MaterialTheme.typography.labelSmall)
+                    Text(
+                        text = "${strings.appVersionLabel} (v${com.example.BuildConfig.VERSION_NAME})",
+                        color = TerminalTextMuted,
+                        style = MaterialTheme.typography.labelSmall
+                    )
                 }
             }
         }

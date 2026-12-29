@@ -417,11 +417,12 @@ fun CandlestickChart(
 
                         // Bottom time axis labels (Cairo time, LTR)
                         val isDaily = timeframe == Timeframe.D1 || timeframe == Timeframe.W1
+                        val isSeconds = timeframe == Timeframe.S1
                         val labelIndexes = listOf(0, slice.size / 3, (slice.size * 2) / 3, slice.lastIndex).distinct()
                         for (idx in labelIndexes) {
                             val c = slice[idx]
                             val x = leftPad + idx * slotW
-                            val label = TimeUtils.formatChartAxisLabel(c.timeUtcSec, isDaily)
+                            val label = TimeUtils.formatChartAxisLabel(c.timeUtcSec, isDaily, isSeconds)
                             drawContext.canvas.nativeCanvas.drawText(
                                 label,
                                 x.coerceIn(leftPad, leftPad + plotWidth - 46.dp.toPx()),

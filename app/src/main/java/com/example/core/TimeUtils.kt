@@ -34,8 +34,16 @@ object TimeUtils {
         return sdf.format(Date(epochSec * 1000L))
     }
 
-    fun formatChartAxisLabel(epochSec: Long, isDailyOrWeekly: Boolean): String {
-        val pattern = if (isDailyOrWeekly) "dd/MM" else "HH:mm"
+    fun formatChartAxisLabel(
+        epochSec: Long,
+        isDailyOrWeekly: Boolean,
+        showSeconds: Boolean = false
+    ): String {
+        val pattern = when {
+            isDailyOrWeekly -> "dd/MM"
+            showSeconds -> "HH:mm:ss"
+            else -> "HH:mm"
+        }
         val sdf = SimpleDateFormat(pattern, Locale.US).apply { timeZone = CAIRO_TZ }
         return sdf.format(Date(epochSec * 1000L))
     }

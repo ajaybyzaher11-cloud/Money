@@ -140,4 +140,71 @@ class AnalysisEngineTest {
         assertTrue(TimeUtils.isForexMarketClosed(fridayClosed))
         assertFalse(TimeUtils.isForexMarketClosed(wednesdayOpen))
     }
+
+    @Test
+    fun `ultra strict filter rejects plans missing confluence or validated status`() {
+        val pair = PairCatalog.byCode("EURUSD")
+        val cfg = AppConfig()
+        val series = syntheticTrendingCandles(100)
+        val base = AnalysisEngine.buildForexPlan(pair, PlanType.SCALP, series, series, cfg)!!
+        val perfectBreakdown = base.breakdown.copy(
+            trend = 28,
+            momentum = 18,
+            structure = 22,
+            strength = 12,
+            session = 8,
+            trendPositive = true,
+            momentumPositive = true,
+            structurePositive = true,
+            strengthPositive = true,
+            sessionPositive = true
+        )
+        val passing = base.copy(
+            direction = Direction.BUY,
+            tier = com.example.data.model.SetupTier.SETUP,
+            isNotValidated = false,
+            score = 88,
+            adxValue = 28.0,
+            higherTfTrend = com.example.data.model.TrendBias.BULLISH,
+            breakdown = perfectBreakdown,
+            rr1 = 1.6
+        )
+        assertTrue(AnalysisEngine.passesUltraStrictFilter(passing))
+        assertFalse(AnalysisEngine.passesUltraStrictFilter(passing.copy(score = 79)))
+        assertFalse(AnalysisEngine.passesUltraStrictFilter(passing.copy(adxValue = 24.0)))
+        assertFalse(AnalysisEngine.passesUltraStrictFilter(passing.copy(isNotValidated = true)))
+        assertFalse(AnalysisEngine.passesUltraStrictFilter(passing.copy(rr1 = 1.4)))
+        assertFalse(AnalysisEngine.passesUltraStrictFilter(passing.copy(higherTfTrend = com.example.data.model.TrendBias.BEARISH)))
+        assertFalse(AnalysisEngine.passesUltraStrictFilter(passing.copy(breakdown = perfectBreakdown.copy(sessionPositive = false))))
+    }
+
+    @Test
+    fun `timeframe adapters enforce crypto only for S1 and support M1 and M30`() {
+        val client = okhttp3.OkHttpClient()
+        val yahoo = com.example.data.remote.YahooFinanceAdapter(client)
+        val binance = com.example.data.remote.BinanceAdapter(client)
+        val eurusd = PairCatalog.byCode("EURUSD")
+        val btc = PairCatalog.byCode("BTCUSDT")
+
+        assertFalse(yahoo.supports(eurusd, Timeframe.S1))
+        assertTrue(yahoo.supports(eurusd, Timeframe.M1))
+        assertTrue(yahoo.supports(eurusd, Timeframe.M30))
+        assertFalse(yahoo.supports(btc, Timeframe.S1))
+
+        assertTrue(binance.supports(btc, Timeframe.S1))
+        assertTrue(binance.supports(btc, Timeframe.M1))
+        assertTrue(binance.supports(btc, Timeframe.M30))
+        assertFalse(binance.supports(eurusd, Timeframe.S1))
+    }
+
+    @Test
+    fun `expanded pair catalog includes crosses metals indices and crypto`() {
+        assertTrue(PairCatalog.ALL.size >= 30)
+        assertEquals("GBP/JPY", PairCatalog.byCode("GBPJPY").symbol)
+        assertEquals("XAG/USD", PairCatalog.byCode("XAGUSD").symbol)
+        assertEquals("NAS100", PairCatalog.byCode("NAS100").symbol)
+        assertEquals("SOL/USDT", PairCatalog.byCode("SOLUSDT").symbol)
+        assertTrue(PairCatalog.byCode("SOLUSDT").isCrypto)
+    }
 }
+

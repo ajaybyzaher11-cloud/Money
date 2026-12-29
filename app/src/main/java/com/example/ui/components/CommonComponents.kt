@@ -105,6 +105,9 @@ fun TopTerminalBar(
     strings: AppStrings,
     cairoNowSec: Long,
     isRefreshing: Boolean,
+    isLiveAutoSync: Boolean = false,
+    hasUpdateAvailable: Boolean = false,
+    onUpdateClick: () -> Unit = {},
     onToggleLanguage: () -> Unit,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier
@@ -121,7 +124,7 @@ fun TopTerminalBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            // Brand Mark
+            // Brand Mark + subtle live indicator dot
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -134,21 +137,61 @@ fun TopTerminalBar(
                         .size(28.dp)
                         .clip(RoundedCornerShape(8.dp))
                 )
-                Text(
-                    text = strings.appName,
-                    color = TerminalAccentGold,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.5.sp
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(
+                        text = strings.appName,
+                        color = TerminalAccentGold,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.5.sp
+                        )
                     )
-                )
+                    if (isLiveAutoSync) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(TerminalUpBuy)
+                            )
+                            Text(
+                                text = if (strings.isArabic) "مباشر" else "LIVE",
+                                color = TerminalUpBuy,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
             }
 
-            // Cairo clock chip + actions
+            // Cairo clock chip + update badge + actions
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
+                if (hasUpdateAvailable) {
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(GoldContainer)
+                            .clickable { onUpdateClick() }
+                            .testTag("header_update_badge")
+                            .padding(horizontal = 8.dp, vertical = 5.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (strings.isArabic) "تحديث" else "Update",
+                            color = TerminalAccentGold,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
+                        )
+                    }
+                }
+
                 Surface(
                     color = TerminalSurface2,
                     shape = RoundedCornerShape(10.dp),

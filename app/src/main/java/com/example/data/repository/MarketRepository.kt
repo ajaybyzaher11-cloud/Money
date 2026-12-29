@@ -270,6 +270,60 @@ class MarketRepository(
             )
         }
 
+    /**
+     * Lightweight single-pair/timeframe live refresh used by the continuous auto-update loop.
+     */
+    suspend fun syncSinglePairTimeframe(
+        pair: MarketPair,
+        tf: Timeframe
+    ): Boolean = withContext(Dispatchers.IO) {
+        val effectiveTf = when (tf) {
+            Timeframe.H4 -> Timeframe.H1
+            Timeframe.W1 -> Timeframe.D1
+            else -> tf
+        }
+        val fetch = fetchWithFallback(pair, effectiveTf, limit = if (effectiveTf == Timeframe.S1) 180 else 400)
+        if (fetch.candles.isEmpty()) return@withContext false
+
+        dao.upsertCandles(
+            fetch.candles.map {
+                CandleEntity(pair.code, effectiveTf.code, it.timeUtcSec, it.open, it.high, it.low, it.close, it.volume)
+            }
+        )
+        if (effectiveTf == Timeframe.H1) {
+            val h1All = loadCandles(pair.code, Timeframe.H1)
+            val h4 = CandleSanitizer.resample(h1All) { TimeUtils.bucketStartUtc(it, 14400L) }
+            dao.upsertCandles(
+                h4.map { CandleEntity(pair.code, Timeframe.H4.code, it.timeUtcSec, it.open, it.high, it.low, it.close, it.volume) }
+            )
+        } else if (effectiveTf == Timeframe.D1) {
+            val d1All = loadCandles(pair.code, Timeframe.D1)
+            val w1 = CandleSanitizer.resample(d1All) { TimeUtils.weekBucketStartUtc(it) }
+            dao.upsertCandles(
+                w1.map { CandleEntity(pair.code, Timeframe.W1.code, it.timeUtcSec, it.open, it.high, it.low, it.close, it.volume) }
+            )
+        }
+        val now = TimeUtils.nowUtcSec()
+        val stored = dao.countCandles(pair.code, effectiveTf.code)
+        dao.upsertHealth(
+            listOf(
+                ProviderHealthEntity(
+                    pairCode = pair.code,
+                    timeframeCode = effectiveTf.code,
+                    providerName = fetch.providerUsed,
+                    isOk = true,
+                    usedSymbol = fetch.symbolUsed,
+                    candleCount = stored,
+                    hasGapWarning = fetch.hasGapWarning,
+                    lastSuccessUtcSec = now,
+                    lastAttemptUtcSec = now,
+                    errorMessage = null
+                )
+            )
+        )
+        true
+    }
+
     suspend fun runAndPersistBacktest(
         config: AppConfig
     ): Pair<Map<String, ForexBacktestStats>, Map<String, FixedTimeBacktestStats>> =
