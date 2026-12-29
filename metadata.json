@@ -1,0 +1,6 @@
+{
+  "name": "Money",
+  "description": "Keyless Forex & Fixed Time technical analyzer with live charts, Sniper scanner, backtest engine, risk calculator, and offline trade journal.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
