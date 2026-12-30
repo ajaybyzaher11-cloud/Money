@@ -93,8 +93,10 @@ fun SniperScreen(
     plans: List<TradePlan>,
     tradeQueue: List<TradePlan>,
     fixedSignals: List<FixedTimeSignal>,
+    fixedTimeQueue: List<FixedTimeSignal> = emptyList(),
     onOpenPlan: (TradePlan) -> Unit,
     onMarkQueueTaken: (TradePlan) -> Unit,
+    onMarkFixedQueueTaken: (FixedTimeSignal) -> Unit = {},
     onSkipQueueTrade: (String) -> Unit,
     onResetQueue: () -> Unit,
     onToggleUltraStrict: (Boolean) -> Unit,
@@ -208,7 +210,7 @@ fun SniperScreen(
             }
         }
 
-        // Trade Queue Card (Forex next trade to enter -> taken/skip removes and advances)
+        // Trade Queue Card (works for BOTH Forex and Fixed Time!)
         if (modeTab == TradeMode.FOREX) {
             item {
                 TradeQueueCard(
@@ -218,6 +220,17 @@ fun SniperScreen(
                     strings = strings,
                     onOpenPlan = onOpenPlan,
                     onMarkTaken = onMarkQueueTaken,
+                    onSkip = onSkipQueueTrade,
+                    onReset = onResetQueue
+                )
+            }
+        } else {
+            item {
+                FixedTimeQueueCard(
+                    queue = fixedTimeQueue,
+                    dismissedCount = config.dismissedPlanIds.size,
+                    strings = strings,
+                    onMarkTaken = onMarkFixedQueueTaken,
                     onSkip = onSkipQueueTrade,
                     onReset = onResetQueue
                 )
@@ -553,6 +566,166 @@ private fun TradeQueueCard(
                             tint = TerminalTextMuted,
                             modifier = Modifier.size(18.dp)
                         )
+                        Spacer(modifier = Modifier.size(4.dp))
+                        Text(
+                            text = if (strings.isArabic) "تخطي — التالية" else "Skip",
+                            color = TerminalText,
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FixedTimeQueueCard(
+    queue: List<FixedTimeSignal>,
+    dismissedCount: Int,
+    strings: AppStrings,
+    onMarkTaken: (FixedTimeSignal) -> Unit,
+    onSkip: (String) -> Unit,
+    onReset: () -> Unit
+) {
+    val head = queue.firstOrNull()
+    Surface(
+        color = TerminalSurface,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(
+            1.2.dp,
+            if (head != null) TerminalInfoViolet.copy(alpha = 0.8f) else TerminalBorder
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("fixed_trade_queue_card")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = if (strings.isArabic) "طابور صفقات الوقت المحدد" else "Fixed Time Queue",
+                        color = TerminalInfoViolet,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                    )
+                    StatusPill(
+                        text = if (strings.isArabic) "المتبقي ${queue.size}" else "${queue.size} left",
+                        color = if (queue.isNotEmpty()) TerminalUpBuy else TerminalTextMuted
+                    )
+                }
+                if (dismissedCount > 0) {
+                    IconButton(onClick = onReset) {
+                        Icon(
+                            imageVector = Icons.Outlined.RestartAlt,
+                            contentDescription = if (strings.isArabic) "إعادة الطابور" else "Reset queue",
+                            tint = TerminalTextMuted
+                        )
+                    }
+                }
+            }
+
+            if (head == null) {
+                Text(
+                    text = if (strings.isArabic) {
+                        "لا توجد إشارات وقت محدد مستوفية للشروط الصارمة الآن (المدة تبدأ من 15 دقيقة لتقليل الإشارات الخاطئة). عند ظهور فرصة ستصعد هنا تلقائياً."
+                    } else {
+                        "No Fixed Time signals meet the strict filters right now (minimum 15m expiry)."
+                    },
+                    color = TerminalTextMuted,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            } else {
+                val pair = PairCatalog.byCode(head.pairCode)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        ScoreRingGauge(score = head.score, size = 46.dp, dimmed = head.isNotValidated)
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                LtrMonoText(
+                                    text = pair.symbol,
+                                    color = TerminalText,
+                                    fontSizeSp = 15f,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                StatusPill(
+                                    text = head.expiry.label,
+                                    color = TerminalInfoViolet,
+                                    containerColor = VioletContainer
+                                )
+                            }
+                            LtrMonoText(
+                                text = "${strings.validUntil} ${TimeUtils.formatCairoTime(head.validUntilUtcSec)} • ${PriceFormatter.formatPrice(head.entryRefPrice, head.pairCode)}",
+                                color = TerminalTextMuted,
+                                fontSizeSp = 11f
+                            )
+                        }
+                    }
+                    DirectionPill(
+                        direction = head.direction,
+                        label = strings.directionLabel(head.direction, isFixed = true),
+                        compact = true
+                    )
+                }
+
+                if (head.isNotValidated) {
+                    NotValidatedBadge(strings = strings)
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = { onMarkTaken(head) },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = TerminalAccentGold,
+                            contentColor = TerminalBg
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .weight(1.3f)
+                            .height(48.dp)
+                    ) {
+                        Icon(Icons.Outlined.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.size(6.dp))
+                        Text(
+                            text = if (strings.isArabic) "تم الدخول — التالي" else "Taken — Next",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            maxLines = 1
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = { onSkip(head.id) },
+                        border = BorderStroke(1.dp, TerminalBorder),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                    ) {
+                        Icon(Icons.Outlined.SkipNext, contentDescription = null, tint = TerminalTextMuted, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.size(4.dp))
                         Text(
                             text = if (strings.isArabic) "تخطي — التالية" else "Skip",

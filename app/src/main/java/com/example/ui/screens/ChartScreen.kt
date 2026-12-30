@@ -320,6 +320,8 @@ fun ChartScreen(
                 LiveIndicatorsStrip(
                     snapshot = snapshot,
                     pairCode = pair.code,
+                    timeframe = uiState.selectedChartTf,
+                    lastLiveTickUtcSec = uiState.lastLiveTickUtcSec,
                     isArabic = strings.isArabic,
                     isLive = uiState.isLiveAutoSyncActive
                 )
@@ -544,6 +546,8 @@ private fun PairAndTimeframeBar(
 private fun LiveIndicatorsStrip(
     snapshot: IndicatorSnapshot,
     pairCode: String,
+    timeframe: Timeframe,
+    lastLiveTickUtcSec: Long,
     isArabic: Boolean,
     isLive: Boolean
 ) {
@@ -553,6 +557,11 @@ private fun LiveIndicatorsStrip(
     val macdHist = snapshot.macdHist.lastOrNull()
     val adx14 = snapshot.adx14.lastOrNull()
     val bbMid = snapshot.bbMid.lastOrNull()
+    val tickLabel = if (lastLiveTickUtcSec > 0L) {
+        TimeUtils.formatChartAxisLabel(lastLiveTickUtcSec, isDailyOrWeekly = false, showSeconds = true)
+    } else {
+        ""
+    }
 
     Surface(
         color = TerminalSurface,
@@ -572,15 +581,23 @@ private fun LiveIndicatorsStrip(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (isArabic) "المؤشرات الفنية المباشرة" else "Live Indicators",
+                    text = if (isArabic) "المؤشرات المباشرة (${timeframe.code})" else "Live Indicators (${timeframe.code})",
                     color = TerminalText,
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
                 )
                 Text(
                     text = if (isArabic) {
-                        if (isLive) "● متزامن تلقائياً" else "محسوب محلياً"
+                        if (isLive) {
+                            if (tickLabel.isNotEmpty()) "● متزامن $tickLabel" else "● متزامن تلقائياً"
+                        } else {
+                            "محسوب محلياً"
+                        }
                     } else {
-                        if (isLive) "● Auto-sync" else "Cached"
+                        if (isLive) {
+                            if (tickLabel.isNotEmpty()) "● Live $tickLabel" else "● Auto-sync"
+                        } else {
+                            "Cached"
+                        }
                     },
                     color = if (isLive) TerminalUpBuy else TerminalTextMuted,
                     style = MaterialTheme.typography.labelSmall

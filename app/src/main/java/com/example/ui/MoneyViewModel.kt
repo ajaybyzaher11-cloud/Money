@@ -91,7 +91,8 @@ data class MoneyUiState(
     val downloadProgress: Int = 0,
     val updateInfo: UpdateInfo? = null,
     val updateError: String? = null,
-    val isLiveAutoSyncActive: Boolean = false
+    val isLiveAutoSyncActive: Boolean = false,
+    val lastLiveTickUtcSec: Long = 0L
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -201,6 +202,17 @@ class MoneyViewModel(
             )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val fixedTimeQueue: StateFlow<List<FixedTimeSignal>> = combine(fixedSignalsWithValidation, config, _uiState) { list, cfg, state ->
+        list
+            .filter { s ->
+                s.id !in cfg.dismissedPlanIds && s.validUntilUtcSec > state.cairoNowSec
+            }
+            .sortedWith(
+                compareBy<FixedTimeSignal> { it.isNotValidated }
+                    .thenByDescending { it.score }
+            )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     init {
         viewModelScope.launch {
             marketRepo.lastSuccessfulSync.collect { ts ->
@@ -224,16 +236,18 @@ class MoneyViewModel(
                 val state = _uiState.value
                 val pair = PairCatalog.byCode(state.selectedPairCode)
                 val tf = state.selectedChartTf
-                val cadenceMs = if (tf == Timeframe.S1 && pair.isCrypto) 3_000L else 8_000L
+                val cadenceMs = if (tf == Timeframe.S1 && pair.isCrypto) 3_000L else 5_000L
                 val canAutoSync = cfg.autoRefreshEnabled && container.isOnline() &&
                     !(tf.cryptoOnly && !pair.isCrypto)
                 if (canAutoSync) {
                     try {
+                        val nowSec = TimeUtils.nowUtcSec()
                         val ok = marketRepo.syncSinglePairTimeframe(pair, tf, cfg.expiryCandlesN)
                         _uiState.value = _uiState.value.copy(
                             isLiveAutoSyncActive = ok,
                             isOffline = false,
-                            cairoNowSec = TimeUtils.nowUtcSec()
+                            cairoNowSec = nowSec,
+                            lastLiveTickUtcSec = if (ok) nowSec else _uiState.value.lastLiveTickUtcSec
                         )
                     } catch (_: Exception) {
                         _uiState.value = _uiState.value.copy(isLiveAutoSyncActive = false)
@@ -393,6 +407,13 @@ class MoneyViewModel(
         logTradeFromForexPlan(plan, message)
         configRepo.update { cfg ->
             cfg.copy(dismissedPlanIds = cfg.dismissedPlanIds + plan.id)
+        }
+    }
+
+    fun markFixedQueueTaken(signal: FixedTimeSignal, message: String) {
+        logTradeFromFixedSignal(signal, message)
+        configRepo.update { cfg ->
+            cfg.copy(dismissedPlanIds = cfg.dismissedPlanIds + signal.id)
         }
     }
 

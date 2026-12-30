@@ -92,6 +92,7 @@ private fun MoneyAppRoot(viewModel: MoneyViewModel) {
     val plans by viewModel.plansWithValidation.collectAsStateWithLifecycle()
     val tradeQueue by viewModel.tradeQueue.collectAsStateWithLifecycle()
     val fixedSignals by viewModel.fixedSignalsWithValidation.collectAsStateWithLifecycle()
+    val fixedTimeQueue by viewModel.fixedTimeQueue.collectAsStateWithLifecycle()
     val healthList by viewModel.healthList.collectAsStateWithLifecycle()
     val journalEntries by viewModel.journalEntries.collectAsStateWithLifecycle()
     val journalStats by viewModel.journalStats.collectAsStateWithLifecycle()
@@ -260,8 +261,10 @@ private fun MoneyAppRoot(viewModel: MoneyViewModel) {
                             plans = plans,
                             tradeQueue = tradeQueue,
                             fixedSignals = fixedSignals,
+                            fixedTimeQueue = fixedTimeQueue,
                             onOpenPlan = viewModel::openPlanOnChart,
                             onMarkQueueTaken = { plan -> viewModel.markQueueTradeTaken(plan, strings.loggedFromPlan) },
+                            onMarkFixedQueueTaken = { sig -> viewModel.markFixedQueueTaken(sig, strings.loggedFromPlan) },
                             onSkipQueueTrade = viewModel::skipQueueTrade,
                             onResetQueue = viewModel::resetDismissedQueue,
                             onToggleUltraStrict = viewModel::toggleUltraStrict,

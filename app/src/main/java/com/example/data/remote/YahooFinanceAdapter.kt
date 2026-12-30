@@ -133,6 +133,17 @@ class YahooFinanceAdapter(
             val v = if (volumes != null && !volumes.isNull(i)) volumes.optDouble(i, 0.0) else 0.0
             out.add(Candle(t, o, h, l, c, v))
         }
+        val meta = first.optJSONObject("meta")
+        val livePrice = meta?.optDouble("regularMarketPrice", Double.NaN) ?: Double.NaN
+        if (out.isNotEmpty() && !livePrice.isNaN() && livePrice > 0.0) {
+            val lastIdx = out.lastIndex
+            val last = out[lastIdx]
+            out[lastIdx] = last.copy(
+                high = maxOf(last.high, livePrice),
+                low = minOf(last.low, livePrice),
+                close = livePrice
+            )
+        }
         return out
     }
 }
