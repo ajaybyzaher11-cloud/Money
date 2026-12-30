@@ -246,6 +246,25 @@ class MoneyViewModel(
         }
         // Automatic initial fetch of live keyless market data
         refreshAll()
+        // Quietly check for a newer GitHub Release so the header Update badge lights up automatically
+        viewModelScope.launch {
+            delay(3_000L)
+            val cfg = config.value
+            if (container.isOnline() && cfg.githubRepo.isNotBlank()) {
+                when (val res = container.appUpdater.checkForUpdate(
+                    repo = cfg.githubRepo,
+                    token = cfg.githubToken,
+                    isArabic = cfg.getLanguageEnum() == AppLanguage.AR
+                )) {
+                    is UpdateCheckResult.Success -> {
+                        if (res.info.isUpdateAvailable) {
+                            _uiState.value = _uiState.value.copy(updateInfo = res.info)
+                        }
+                    }
+                    is UpdateCheckResult.Error -> Unit
+                }
+            }
+        }
     }
 
     fun selectTab(tab: AppTab) {

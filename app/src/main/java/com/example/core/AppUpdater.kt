@@ -166,6 +166,11 @@ class AppUpdater(
                 }
             }
 
+            if (!apkFile.exists() || apkFile.length() < 100_000L) {
+                runCatching { apkFile.delete() }
+                error("Downloaded file is invalid or incomplete")
+            }
+
             withContext(Dispatchers.Main) {
                 launchInstaller(apkFile)
             }
@@ -192,7 +197,7 @@ class AppUpdater(
         val installIntent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(apkUri, "application/vnd.android.package-archive")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         }
         context.startActivity(installIntent)
     }
