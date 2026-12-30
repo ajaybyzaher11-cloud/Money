@@ -38,12 +38,14 @@ class AppUpdater(
 ) {
     suspend fun checkForUpdate(
         repo: String,
-        token: String = ""
+        token: String = "",
+        isArabic: Boolean = true
     ): UpdateCheckResult = withContext(Dispatchers.IO) {
         val cleanRepo = repo.trim().trim('/')
         val fallbackPage = "https://github.com/$cleanRepo/releases"
         if (!cleanRepo.contains('/')) {
-            return@withContext UpdateCheckResult.Error("Invalid repository path", fallbackPage)
+            val msg = if (isArabic) "مسار المستودع غير صحيح" else "Invalid repository path"
+            return@withContext UpdateCheckResult.Error(msg, fallbackPage)
         }
         val url = "https://api.github.com/repos/$cleanRepo/releases/latest"
         val reqBuilder = Request.Builder()
@@ -57,7 +59,28 @@ class AppUpdater(
         try {
             client.newCall(reqBuilder.build()).execute().use { resp ->
                 if (resp.code == 404) {
-                    return@withContext UpdateCheckResult.Error("No release published yet", fallbackPage)
+                    val msg = if (isArabic) {
+                        if (token.isBlank()) {
+                            "المستودع خاص أو لا يوجد إصدار منشور بعد — أضف رمز الوصول أو اجعل المستودع عاماً"
+                        } else {
+                            "لا يوجد إصدار منشور بعد أو رمز الوصول لا يملك صلاحية القراءة"
+                        }
+                    } else {
+                        if (token.isBlank()) {
+                            "Repository is private or no release published yet — add a token or make it public"
+                        } else {
+                            "No release published yet or token lacks read permission"
+                        }
+                    }
+                    return@withContext UpdateCheckResult.Error(msg, fallbackPage)
+                }
+                if (resp.code == 401 || resp.code == 403) {
+                    val msg = if (isArabic) {
+                        "تعذّر الوصول للمستودع — تحقق من صلاحية رمز الوصول"
+                    } else {
+                        "Access denied — check your token permissions"
+                    }
+                    return@withContext UpdateCheckResult.Error(msg, fallbackPage)
                 }
                 if (!resp.isSuccessful) {
                     return@withContext UpdateCheckResult.Error("HTTP ${resp.code}", fallbackPage)

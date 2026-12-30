@@ -397,7 +397,11 @@ class MoneyViewModel(
         val cfg = config.value
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isCheckingUpdate = true, updateError = null)
-            when (val res = container.appUpdater.checkForUpdate(cfg.githubRepo, cfg.githubToken)) {
+            when (val res = container.appUpdater.checkForUpdate(
+                repo = cfg.githubRepo,
+                token = cfg.githubToken,
+                isArabic = cfg.getLanguageEnum() == AppLanguage.AR
+            )) {
                 is UpdateCheckResult.Success -> {
                     _uiState.value = _uiState.value.copy(
                         isCheckingUpdate = false,
