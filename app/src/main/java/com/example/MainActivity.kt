@@ -247,7 +247,10 @@ private fun MoneyAppRoot(viewModel: MoneyViewModel) {
                             onSelectPlanType = viewModel::selectPlanType,
                             onSelectChartTf = viewModel::selectChartTimeframe,
                             onLogPlan = { plan -> viewModel.logTradeFromForexPlan(plan, strings.loggedFromPlan) },
-                            onRetry = viewModel::refreshAll
+                            onRetry = viewModel::refreshAll,
+                            nextQueuedPlan = tradeQueue.firstOrNull(),
+                            queueRemainingCount = tradeQueue.size,
+                            onOpenQueue = { viewModel.selectTab(AppTab.SNIPER) }
                         )
 
                         AppTab.SNIPER -> SniperScreen(

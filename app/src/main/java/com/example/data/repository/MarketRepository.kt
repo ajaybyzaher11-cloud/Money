@@ -215,15 +215,21 @@ class MarketRepository(
 
                     if (skipNew) continue
 
-                    // Freeze rule: do NOT overwrite a plan already published for the latest closed candle
-                    val latestClosedCandle = tradeCandles.lastOrNull() ?: continue
+                    // Freeze rule: ignore unaligned partial live ticks (e.g. 07:44 on M15) when creating frozen plans
+                    val alignedCandles = if (planType.tradeTf.intervalSeconds in 60L..3600L) {
+                        tradeCandles.filter { it.timeUtcSec % planType.tradeTf.intervalSeconds == 0L }
+                            .ifEmpty { tradeCandles }
+                    } else {
+                        tradeCandles
+                    }
+                    val latestClosedCandle = alignedCandles.lastOrNull() ?: continue
                     val alreadyPublished = latestTwo.any { it.candleTimeUtcSec == latestClosedCandle.timeUtcSec }
                     if (alreadyPublished) continue
 
                     val generated = AnalysisEngine.buildForexPlan(
                         pair = pair,
                         planType = planType,
-                        tradeCandles = tradeCandles,
+                        tradeCandles = alignedCandles,
                         higherTfCandles = higherCandles,
                         config = config,
                         isNotValidated = planType.id in notValidatedModes
@@ -275,7 +281,8 @@ class MarketRepository(
      */
     suspend fun syncSinglePairTimeframe(
         pair: MarketPair,
-        tf: Timeframe
+        tf: Timeframe,
+        expiryCandlesN: Int = 8
     ): Boolean = withContext(Dispatchers.IO) {
         val effectiveTf = when (tf) {
             Timeframe.H4 -> Timeframe.H1
@@ -303,6 +310,28 @@ class MarketRepository(
                 w1.map { CandleEntity(pair.code, Timeframe.W1.code, it.timeUtcSec, it.open, it.high, it.low, it.close, it.volume) }
             )
         }
+
+        // Keep live plan statuses fresh so completed trades automatically advance in the Trade Queue
+        val matchingPlanTypes = PlanType.entries.filter { it.tradeTf == effectiveTf || it.tradeTf == tf }
+        if (matchingPlanTypes.isNotEmpty()) {
+            val statusUpdates = mutableListOf<TradePlanEntity>()
+            for (pt in matchingPlanTypes) {
+                val candlesForPt = loadCandles(pair.code, pt.tradeTf)
+                if (candlesForPt.isEmpty()) continue
+                val latestTwo = dao.getLatestTwoPlans(pair.code, pt.id)
+                for (existingEntity in latestTwo) {
+                    val existing = existingEntity.toDomain()
+                    val updatedStatus = AnalysisEngine.evaluatePlanStatus(existing, candlesForPt, expiryCandlesN)
+                    if (updatedStatus != existing.status) {
+                        statusUpdates.add(existingEntity.copy(statusId = updatedStatus.id))
+                    }
+                }
+            }
+            if (statusUpdates.isNotEmpty()) {
+                dao.upsertPlans(statusUpdates)
+            }
+        }
+
         val now = TimeUtils.nowUtcSec()
         val stored = dao.countCandles(pair.code, effectiveTf.code)
         dao.upsertHealth(

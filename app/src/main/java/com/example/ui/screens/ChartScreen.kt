@@ -108,6 +108,9 @@ fun ChartScreen(
     onSelectChartTf: (Timeframe) -> Unit,
     onLogPlan: (TradePlan) -> Unit,
     onRetry: () -> Unit,
+    nextQueuedPlan: TradePlan? = null,
+    queueRemainingCount: Int = 0,
+    onOpenQueue: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val activePairs = config.activePairs()
@@ -151,6 +154,54 @@ fun ChartScreen(
             }
         }
 
+        // Compact next-trade shortcut banner so the Trade Queue is visible right from Chart
+        if (nextQueuedPlan != null) {
+            item {
+                val qPair = PairCatalog.byCode(nextQueuedPlan.pairCode)
+                Surface(
+                    color = GoldContainer,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, TerminalAccentGold.copy(alpha = 0.65f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .clickable { onOpenQueue() }
+                        .testTag("chart_next_trade_banner")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text(
+                                text = if (strings.isArabic) {
+                                    "الصفقة التالية في الطابور (متبقي $queueRemainingCount)"
+                                } else {
+                                    "Next in Trade Queue ($queueRemainingCount left)"
+                                },
+                                color = TerminalAccentGold,
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+                            )
+                            LtrMonoText(
+                                text = "${qPair.symbol} • ${nextQueuedPlan.timeframe.code} • ${nextQueuedPlan.score}/100",
+                                color = TerminalText,
+                                fontSizeSp = 12f,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        DirectionPill(
+                            direction = nextQueuedPlan.direction,
+                            label = strings.directionLabel(nextQueuedPlan.direction),
+                            compact = true
+                        )
+                    }
+                }
+            }
+        }
+
         // Pair Picker + Timeframe Chips
         item {
             PairAndTimeframeBar(
@@ -163,16 +214,16 @@ fun ChartScreen(
             )
         }
 
-        // Honest note regarding seconds timeframe limitation on free Forex feeds
+        // Honest note regarding real global quotes vs broker synthetic prices & seconds timeframe
         if (!pair.isCrypto) {
             item {
                 Text(
                     text = if (strings.isArabic) {
-                        "إطار الثواني متاح حالياً للعملات الرقمية فقط؛ بيانات العملات التقليدية تبدأ من دقيقة واحدة."
+                        "تنبيه: الأسعار هنا من السوق العالمي الحقيقي وليست أسعار السوق الداخلي للمنصة، وإطار الثواني متاح للعملات الرقمية فقط بينما تبدأ العملات التقليدية من دقيقة واحدة."
                     } else {
-                        "1s candles are available for crypto only; free Forex feeds start at M1."
+                        "Note: Live prices are global interbank feeds (not broker internal OTC synthetic quotes). 1s candles are crypto-only; free Forex feeds start at M1."
                     },
-                    color = TerminalTextMuted.copy(alpha = 0.85f),
+                    color = TerminalTextMuted.copy(alpha = 0.9f),
                     style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.padding(horizontal = 4.dp)
                 )

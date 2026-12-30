@@ -185,7 +185,12 @@ class MoneyViewModel(
 
         latestPerPairType
             .filter { p ->
+                val isFinished = p.status == PlanStatus.TP1_HIT ||
+                    p.status == PlanStatus.TP2_HIT ||
+                    p.status == PlanStatus.STOPPED ||
+                    p.status == PlanStatus.EXPIRED
                 p.tier != com.example.data.model.SetupTier.NO_SETUP &&
+                    !isFinished &&
                     p.id !in cfg.dismissedPlanIds &&
                     (!cfg.ultraStrictFilter || AnalysisEngine.passesUltraStrictFilter(p))
             }
@@ -213,18 +218,18 @@ class MoneyViewModel(
         }
         // Continuous automatic live chart refresh while online and enabled
         viewModelScope.launch {
-            delay(4_000L)
+            delay(2_500L)
             while (true) {
                 val cfg = config.value
                 val state = _uiState.value
                 val pair = PairCatalog.byCode(state.selectedPairCode)
                 val tf = state.selectedChartTf
-                val cadenceMs = if (tf == Timeframe.S1 && pair.isCrypto) 5_000L else 15_000L
+                val cadenceMs = if (tf == Timeframe.S1 && pair.isCrypto) 3_000L else 8_000L
                 val canAutoSync = cfg.autoRefreshEnabled && container.isOnline() &&
                     !(tf.cryptoOnly && !pair.isCrypto)
-                if (canAutoSync && !state.isRefreshing) {
+                if (canAutoSync) {
                     try {
-                        val ok = marketRepo.syncSinglePairTimeframe(pair, tf)
+                        val ok = marketRepo.syncSinglePairTimeframe(pair, tf, cfg.expiryCandlesN)
                         _uiState.value = _uiState.value.copy(
                             isLiveAutoSyncActive = ok,
                             isOffline = false,
@@ -233,7 +238,7 @@ class MoneyViewModel(
                     } catch (_: Exception) {
                         _uiState.value = _uiState.value.copy(isLiveAutoSyncActive = false)
                     }
-                } else if (!cfg.autoRefreshEnabled || !container.isOnline()) {
+                } else {
                     _uiState.value = _uiState.value.copy(isLiveAutoSyncActive = false)
                 }
                 delay(cadenceMs)

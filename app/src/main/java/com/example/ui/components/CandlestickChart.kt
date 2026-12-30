@@ -391,6 +391,41 @@ fun CandlestickChart(
                             )
                         }
 
+                        // Live current price dashed line & right-axis pill badge
+                        candles.lastOrNull()?.let { latest ->
+                            if (latest.close in minPrice..maxPrice) {
+                                val ly = yForPrice(latest.close)
+                                val liveColor = if (latest.close >= latest.open) TerminalUpBuy else TerminalDownSell
+                                val liveDash = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
+                                drawLine(
+                                    color = liveColor.copy(alpha = 0.85f),
+                                    start = Offset(leftPad, ly),
+                                    end = Offset(leftPad + plotWidth, ly),
+                                    strokeWidth = 1.2.dp.toPx(),
+                                    pathEffect = liveDash
+                                )
+                                val liveText = PriceFormatter.formatPrice(latest.close, pairCode)
+                                val badgeW = (rightAxisWidth - 4.dp.toPx()).coerceAtLeast(tagPaint.measureText(liveText) + 10f)
+                                val badgeH = 18.dp.toPx()
+                                val badgeTop = (ly - badgeH / 2f).coerceIn(topPad, topPad + plotHeight - badgeH)
+                                drawRoundRect(
+                                    color = liveColor,
+                                    topLeft = Offset(leftPad + plotWidth + 2.dp.toPx(), badgeTop),
+                                    size = Size(badgeW, badgeH),
+                                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx(), 4.dp.toPx())
+                                )
+                                val prevColor = tagPaint.color
+                                tagPaint.color = TerminalBg.toArgb()
+                                drawContext.canvas.nativeCanvas.drawText(
+                                    liveText,
+                                    leftPad + plotWidth + 6.dp.toPx(),
+                                    badgeTop + badgeH - 5.dp.toPx(),
+                                    tagPaint
+                                )
+                                tagPaint.color = prevColor
+                            }
+                        }
+
                         // Crosshair selection line
                         selectedIdx?.let { global ->
                             if (global in startIndex until endIndex) {
